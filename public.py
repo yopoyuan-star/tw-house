@@ -1,11 +1,11 @@
 """公開版網頁:Housing- 的 docs/ → 這個儲存庫(index.html、pipeline.html 和建案資料)
-房市內容全部保留,只拿掉買賣燈、什麼時候買、股票回測;公司財務資料(股價、EPS、本益比、K 線、股利)保留。
+房市內容全部保留,只拿掉買賣燈、什麼時候買、股票回測;公司財務資料(EPS、本益比、營收、股利)保留;股價和 K 線不放。
 來源改版後找不到要拿掉的東西,或結果裡還有推薦買賣的字句,就直接報錯、什麼都不輸出。"""
 import glob, json, os, re, shutil, sys
 
 BAN = r"營建股|6/6|Z-score|lamp\.json|何時買|何時賣|分批買|亮燈就|停損|停利|買進滿|出現訊號|抱一年"
-BAN2 = r"買點|回測|勝率|賺賠比|便宜|加碼|獲利了結"                         # 完工建案頁再多檢查這些(首頁的回測是房價,不是股票)
-NEWS = r"注意股|目標價|買進|喊買|賣出|加碼|評等|存股|必買|飆股|漲停|抄底|布局|佈局|搶進"          # 個股新聞標題有這些字就不列
+BAN2 = r"買點|回測|勝率|賺賠比|便宜|加碼|獲利了結|K 線|疊加股價|前一天收"                         # 完工建案頁再多檢查這些(首頁的回測是房價,不是股票)
+NEWS = r"看好|爆料|股價|K線|注意股|目標價|買進|喊買|賣出|加碼|評等|存股|必買|飆股|漲停|抄底|布局|佈局|搶進"          # 個股新聞標題有這些字就不列
 DESC = "全國和各縣市的房價、成交量、房貸利率,加上預售建案、周邊設施和即將完工建案,每月自動更新"
 JS = lambda o: json.dumps(o, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 
@@ -72,7 +72,7 @@ def house(src):
 
 
 def pipeline(src):
-    """財務資料(股價、EPS、本益比、K 線、股利、新聞)保留;買賣燈、什麼時候買、回測、便宜/貴的判斷拿掉"""
+    """財務資料(EPS、本益比、營收、股利、新聞)保留;買賣燈、什麼時候買、回測、便宜/貴的判斷拿掉"""
     h = open(src, encoding="utf-8").read(); k = h.rindex("<script"); body, js = h[:k], h[k:]
     body, _ = _lamps(body)
     body = _cut(body, body.index("<div class=c id=bw>"))
@@ -90,23 +90,91 @@ def pipeline(src):
     js = _rep(js, ',換算成股價沒有參考價值,所以只列倍數', ''); js = _rep(js, '<b>"+(wl?"—":x>0?fx(x*e)+" 元":"—")+"</b><small>"+(x>0?x.toFixed(1)+" 倍":"算不出來")+"</small>', '<b>"+(x>0?x.toFixed(1)+" 倍":"—")+"</b>')
     a = js.index("<summary>怎麼看、回測表(點開)</summary>"); b = js.index('</details>"', a)
     js = js[:a] + '<summary>怎麼看(點開)</summary><div>和這家公司自己近 5 年的本益比平均比。低於、高於平均 = 差 1 個標準差,遠低於、遠高於 = 差 2 個。虧損或超過 60 倍的月份不列入("+v.length+" / "+B.length+" 個月可用)。只是和過去比較,不代表股價會漲或跌,也不是投資建議。</div>' + js[b:]
+    body, js = _noprice(body, js)
     page = _head(body + js, "即將完工建案資料庫")
     return _check("pipeline.html", page, BAN + "|" + BAN2)
+
+
+def _noprice(body, js):
+    """股價、K 線不放:頁面程式和資料裡的股價都拿掉;本益比、殖利率改用先算好的數字"""
+    body = _rep(body, "點名稱看 K 線,點其他地方看細節", "點名稱看公司資料,點其他地方看細節")
+    _, a, b = _json_at(js, ",PX="); js = js[:a] + "{}" + js[b:]
+    for key in ("const FN=", "const CT="):
+        o, a, b = _json_at(js, key)
+        for f in (o.values() if isinstance(o, dict) else [x[2] for x in o if x[2]]):
+            f.pop("px", None); f.pop("am", None)
+        js = js[:a] + JS(o) + js[b:]
+    # 表格的股價欄
+    a = js.index("const psort="); b = js.index("\n", a)
+    js = js[:a] + 'const fpe=(f,e)=>f.pe==null||!(e>0)?null:f.pe*f.ltm/e;' + js[b:]
+    js = _rep(js, "SK==6?pv(m.code)??-1:", ""); js = _rep(js, '<th data-q=6"+(SK==6?" class=on":"")+" "+psort+"', "")
+    js = _rep(js, "sk(m.code,m.co)+pc(m.code)+", "sk(m.code,m.co)+", 2); js = _rep(js, "<td class=l>合計<td><td>", "<td class=l>合計<td>")
+    js = _rep(js, '<th data-k=9"+on(9)+" "+psort+"', ""); js = _rep(js, "EK==8?m.f.px/m.E:EK==9?m.f.px:", "EK==8?fpe(m.f,m.E):")
+    js = _rep(js, """(m.f.pe==null||m.f.px/m.E<m.f.pe?"#1b7a3d":"#b35c00")+"'>"+pf(m.f.px/m.E)+"</span><small>"+(m.f.px/m.hi).toFixed(1)+"~"+(m.f.px/m.lo).toFixed(1)+"</small>""",
+              """(m.f.pe==null||fpe(m.f,m.E)<m.f.pe?"#1b7a3d":"#b35c00")+"'>"+(m.f.pe==null?"—":pf(fpe(m.f,m.E))+"</span><small>"+fpe(m.f,m.hi).toFixed(1)+"~"+fpe(m.f,m.lo).toFixed(1))+"</small>""")
+    js = _rep(js, """現價 "+m.f.px+" ÷ "+f2(m.E)+" = <b>"+(m.f.px/m.E).toFixed(1)+" 倍</b>;""", """現價 ÷ "+f2(m.E)+" = <b>"+(m.f.pe==null?"—":fpe(m.f,m.E).toFixed(1)+" 倍")+"</b>;""")
+    js = _rep(js, "m.E>0?m.f.px/m.E:null,m.f.px][CK]", "fpe(m.f,m.E)][CK]"); js = _rep(js, '<th"+on(5)+">股價', ""); js = _rep(js, "sk(m.c,m.n)+pc(m.c)+", "sk(m.c,m.n)+")
+    js = _rep(js, """(m.f.pe==null||m.f.px/m.E<m.f.pe?"#1b7a3d":"#b35c00")+"'>"+(m.E>0?m.f.px/m.E>=100?"100 以上":(m.f.px/m.E).toFixed(1):"—")""",
+              """(m.f.pe==null||fpe(m.f,m.E)<m.f.pe?"#1b7a3d":"#b35c00")+"'>"+(fpe(m.f,m.E)==null?"—":fpe(m.f,m.E)>=100?"100 以上":fpe(m.f,m.E).toFixed(1))""")
+    js = _rep(js, '現價 "+m.f.px+"、近四季本益比', "近四季本益比"); js = _rep(js, "股價、財報資料到", "財報資料到")
+    # 彈窗的 K 線
+    a = js.index("/* 個股彈窗"); b = js.index("*/", a) + 2; js = js[:a] + js[b:]
+    a = js.index("let KW=1,KC=null;"); b = js.index("const kf=c=>", a); js = js[:a] + "let KC=null;" + js[b:]
+    a = js.index("const mo=k=>{"); b = js.index("function BR(id,L,f)", a); js = js[:a] + js[b:]
+    js = _rep(js, "if(!j||!j.k.length)", "if(!j)")
+    a = js.index("const k=j.k,a=k[k.length-1]"); b = js.index("M=j.m,", a); js = js[:a] + "const a=[j.ld],f=j.fn||{}," + js[b:]
+    a = js.index(""" <span style='font-size:20px'>"+a[4]+"</span>"""); b = js.index("<div class=kg>", a); js = js[:a] + "</h3>" + js[b:]
+    a = js.index('+g("一年最高 / 最低"'); b = js.index('+g("近 3 月營收年增"', a); js = js[:a] + js[b:]
+    a = js.index('KL();$("kb1").onclick'); b = js.index("PB(j,a);DV(j,a);", a); js = js[:a] + js[b:]
+    # 本益比圖:只剩本益比
+    js = _rep(js, "pe=e>0?a[4]/e:null", "pe=e>0?(j.fn||{}).pe??null:null"); js = _rep(js, "let PO=1;", "const PO=0;")
+    a = js.index("<div class='yt y2' id=pbo>"); b = js.index("<div class=kt id=pbt", a); js = js[:a] + js[b:]
+    a = js.index('(x.length>3?" <span'); b = js.index("};say(B.length-1)", a); js = js[:a] + '""' + js[b:]
+    a = js.index('$("pbo").firstChild.onclick'); b = js.index("const mv=ev=>", a); js = js[:a] + js[b:]
+    # 股利:殖利率先算好
+    a = js.index(",sv=e=>e[2]?"); b = js.index(",R=[]", a); js = js[:a] + js[b:]
+    js = _rep(js, "sm(e=>e[1]/e[3]*100)", "sm(e=>e[5])"); js = _rep(js, "sm(e=>(ok?e[1]+sv(e):e[1])/e[3]*100)", "sm(e=>e[6])")
+    js = _rep(js, "(L.every(e=>e[4])?(cu/a[4]*100).toFixed(2)", "(j.yd!=null?j.yd.toFixed(2)")
+    js = _rep(js, "點一列看除權息日期和當時股價", "點一列看除權息日期"); js = _rep(js, '"</b> 前一天收 "+e[3]+" 元:"', '"</b> "')
+    left = re.findall(r"\.px\b|\ba\[4\]|\bpc\(|\bpv\(|psort|\bKL\(|stkh_|\bj\.k\b|\bhf\(", js)
+    if left: raise ValueError(f"股價程式沒拿乾淨: {set(left)}")
+    return body, js
+
+
+def _company(o):
+    """個股資料檔:拿掉日線,本益比歷史只留倍數,殖利率先算好"""
+    from datetime import date, timedelta
+    k = o.pop("k", None) or []; o.pop("e", None); o.pop("h", None)
+    o["ld"] = k[-1][0] if k else str(o.get("d", "")); px = k[-1][4] if k else None
+    if o.get("fn"): o["fn"].pop("px", None); o["fn"].pop("am", None)
+    if o.get("pb"): o["pb"] = [x[:2] for x in o["pb"]]
+    if o.get("dv") is not None:
+        d0 = str(date.fromisoformat(o["ld"]) - timedelta(days=365)) if k else "9999"
+        L = [e for e in o["dv"] if e[0] > d0]; cu = 0.0
+        for i, e in enumerate(L):
+            f = 1.0
+            for q in L[i:]: f *= 1 + (q[2] or 0) / 10
+            cu += e[1] / f if e[4] else 0
+        o["yd"] = round(cu / px * 100, 2) if px and all(e[4] for e in L) else None
+        V = []
+        for e in o["dv"]:
+            c, s, p = e[1], e[2] or 0, e[3]
+            sv = (p - c) * (1 - 1 / (1 + s / 10)) if s else 0
+            V.append([e[0], c, e[2], None, e[4], round(c / p * 100, 3) if p else 0, round((c + (sv if e[4] else 0)) / p * 100, 3) if p else 0])
+        o["dv"] = V
+    if o.get("nw"): o["nw"] = [x for x in o["nw"] if not re.search(NEWS, str(x[1]))]
+    return o
 
 
 def build(src="_src/docs", out="."):
     P = {"index.html": house(os.path.join(src, "house.html")), "pipeline.html": pipeline(os.path.join(src, "pipeline.html"))}
     F = [os.path.join(src, x) for x in ("case.json", "lic.json", "near.json")] + sorted(glob.glob(os.path.join(src, "near_*.json")))
-    S = {}; cut = 0
-    for f in sorted(glob.glob(os.path.join(src, "stk*_*.json"))):       # 個股彈窗資料;推薦類的新聞標題不列
-        o = json.load(open(f, encoding="utf-8"))
-        if o.get("nw"): n = len(o["nw"]); o["nw"] = [x for x in o["nw"] if not re.search(NEWS, str(x[1]))]; cut += n - len(o["nw"])
-        S[os.path.basename(f)] = JS(o)
+    S = {os.path.basename(f): JS(_company(json.load(open(f, encoding="utf-8")))) for f in sorted(glob.glob(os.path.join(src, "stk_*.json")))}   # stkh_(舊日線)不放
     for f in F: _check(os.path.basename(f), open(f, encoding="utf-8").read())
     for f in glob.glob(os.path.join(out, "near*.json")) + glob.glob(os.path.join(out, "stk*_*.json")): os.remove(f)
     for n, t in {**P, **S}.items(): open(os.path.join(out, n), "w", encoding="utf-8").write(t)
     for f in F: shutil.copy(f, out)
-    print(f"寫出 index.html、pipeline.html、建案資料 {len(F)} 個檔、公司資料 {len(S)} 個檔(拿掉推薦類新聞 {cut} 則)")
+    print(f"寫出 index.html、pipeline.html、建案資料 {len(F)} 個檔、公司資料 {len(S)} 個檔")
 
 
 if __name__ == "__main__":
