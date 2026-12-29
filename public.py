@@ -43,13 +43,19 @@ NOTE = ("<div id=dsc style='max-width:960px;box-sizing:border-box;margin:0 auto 
 
 
 SRC = ("<div id=srcs style='max-width:960px;box-sizing:border-box;margin:16px auto;background:#f7f7f5;border:1px solid #d8d8d2;border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.7;color:#444'>"
+       "<b style='font-size:14.5px'>📋 網站使用及資料聲明</b><ol style='margin:6px 0 8px;padding-left:20px'>"
+       "<li>本網站為個人房市資訊整理及研究平台,內容僅供資訊交流、統計分析及研究參考,不構成任何購屋、投資、交易或不動產仲介建議,也不推薦買賣任何股票。</li>"
+       "<li>本網站資料來自政府公開資訊、公司公告、媒體報導及其他公開統計來源,並經自行整理、計算及分析。各資料之更新時間、統計口徑及完整性可能有所差異,實際內容應以原始資料提供單位公告為準。</li>"
+       "<li>本網站自行製作之圖表、分析文字及版面編排,依法受著作權保護,未經同意請勿大量重製、散布或作為商業用途。政府開放資料、OpenStreetMap 資料及其他第三方資料不在此限,依其原授權條款利用。</li>"
+       "<li>第三方資料、商標及其他著作之權利仍歸原權利人所有。本網站之引用及展示,不代表與原資料提供者、建商或相關企業具有合作或背書關係。</li>"
+       "<li>歷史統計及回測結果僅反映特定資料與計算條件下的結果,不代表未來房價走勢或投資報酬保證。完工時程、淨利及 EPS 換算為估算值,可能與實際結果不同。</li>"
+       "<li>如資料提供者或權利人認為本站內容有誤或涉及權利爭議,請到 <a href='https://github.com/yopoyuan-star/tw-house/issues' target=_blank rel=noopener>這裡留言通知</a>,本網站將儘速查核並處理。</li></ol>"
        "<b>📚 資料來源與授權</b><br>"
-       "・政府資料:內政部(實價登錄、住宅價格指數、預售屋備查、統計月報)、各縣市政府(使用執照)、中央銀行。屬政府開放資料者,依<a href='https://data.gov.tw/license' target=_blank rel=noopener>政府資料開放授權條款</a>利用,不代表政府機關推薦或認可。<br>"
+       "・政府資料:內政部(實價登錄、住宅價格指數、預售屋備查、統計月報)、各縣市政府(使用執照)、中央銀行。屬政府開放資料者,依<a href='https://data.gov.tw/license' target=_blank rel=noopener>政府資料開放授權條款</a>利用。<br>"
        "・周邊設施和車站位置:<a href='https://www.openstreetmap.org/copyright' target=_blank rel=noopener>© OpenStreetMap 貢獻者</a>,依 ODbL 授權;本站整理後的周邊設施資料檔(near 開頭)同樣以 ODbL 提供。<br>"
        "・公司財務、完工時程:公開資訊觀測站、各公司法說會和媒體報導。<br>"
-       "・其他數據:信義房價指數、國泰房地產指數、591 新建案、房仲全聯會,只引用公開數字並註明出處,權利屬原單位。<br>"
-       "・新聞只列標題、來源和連結,內容權利屬原媒體。各公司、網站名稱和商標屬原權利人,與本站沒有合作關係。<br>"
-       "資料有誤或有權利疑慮,請到 <a href='https://github.com/yopoyuan-star/tw-house/issues' target=_blank rel=noopener>這裡留言</a>,確認後會更正或移除。</div>")
+       "・其他數據:信義房價指數、國泰房地產指數、591 新建案、房仲全聯會。<br>"
+       "・新聞只列標題、來源和連結,內容權利屬原媒體。</div>")
 
 
 def _head(h, title):
@@ -66,7 +72,7 @@ def _json_at(s, key):
 
 
 def _check(name, page, ban=BAN):
-    vis = re.sub(r"<style.*?</style>", "", page, flags=re.S)
+    vis = re.sub(r"<style.*?</style>", "", page.replace(SRC, ""), flags=re.S)        # 固定的聲明文字不檢查
     bad = sorted({m.group() + "…" + vis[max(0, m.start() - 12):m.end() + 12].replace("\n", " ") for m in re.finditer(ban, vis)})
     if name.endswith(".html") and "免責聲明" not in vis: raise ValueError(f"{name} 沒有免責聲明,這次不輸出")
     if bad: raise ValueError(f"{name} 還有推薦買賣的內容,這次不輸出: {bad[:6]}")
