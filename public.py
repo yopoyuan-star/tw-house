@@ -42,6 +42,16 @@ NOTE = ("<div id=dsc style='max-width:960px;box-sizing:border-box;margin:0 auto 
         "本網站與網頁中的建案、建商、公司沒有任何合作關係,請自行判斷並承擔風險。</div>")
 
 
+SRC = ("<div id=srcs style='max-width:960px;box-sizing:border-box;margin:16px auto;background:#f7f7f5;border:1px solid #d8d8d2;border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.7;color:#444'>"
+       "<b>📚 資料來源與授權</b><br>"
+       "・政府資料:內政部(實價登錄、住宅價格指數、預售屋備查、統計月報)、各縣市政府(使用執照)、中央銀行。屬政府開放資料者,依<a href='https://data.gov.tw/license' target=_blank rel=noopener>政府資料開放授權條款</a>利用,不代表政府機關推薦或認可。<br>"
+       "・周邊設施和車站位置:<a href='https://www.openstreetmap.org/copyright' target=_blank rel=noopener>© OpenStreetMap 貢獻者</a>,依 ODbL 授權;本站整理後的周邊設施資料檔(near 開頭)同樣以 ODbL 提供。<br>"
+       "・公司財務、完工時程:公開資訊觀測站、各公司法說會和媒體報導。<br>"
+       "・其他數據:信義房價指數、國泰房地產指數、591 新建案、房仲全聯會,只引用公開數字並註明出處,權利屬原單位。<br>"
+       "・新聞只列標題、來源和連結,內容權利屬原媒體。各公司、網站名稱和商標屬原權利人,與本站沒有合作關係。<br>"
+       "資料有誤或有權利疑慮,請到 <a href='https://github.com/yopoyuan-star/tw-house/issues' target=_blank rel=noopener>這裡留言</a>,確認後會更正或移除。</div>")
+
+
 def _head(h, title):
     if h.count("<body>") != 1: raise ValueError("找不到 <body>,放不了免責聲明")
     h = h.replace("<body>", "<body>" + NOTE, 1)
@@ -67,7 +77,7 @@ def house(src):
     h = open(src, encoding="utf-8").read(); k = h.rindex("<script"); body, js = h[:k], h[k:]
     body, _ = _lamps(body)
     D, a, b = _json_at(js, "const D="); js = js[:a] + JS(D) + js[b:]
-    page = _head(body + js, "台灣房市儀表板")
+    page = _head(body + SRC + js, "台灣房市儀表板")
     return _check("index.html", page)
 
 
@@ -91,7 +101,7 @@ def pipeline(src):
     a = js.index("<summary>怎麼看、回測表(點開)</summary>"); b = js.index('</details>"', a)
     js = js[:a] + '<summary>怎麼看(點開)</summary><div>和這家公司自己近 5 年的本益比平均比。低於、高於平均 = 差 1 個標準差,遠低於、遠高於 = 差 2 個。虧損或超過 60 倍的月份不列入("+v.length+" / "+B.length+" 個月可用)。只是和過去比較,不代表股價會漲或跌,也不是投資建議。</div>' + js[b:]
     body, js = _noprice(body, js)
-    page = _head(body + js, "即將完工建案資料庫")
+    page = _head(body + SRC + js, "即將完工建案資料庫")
     return _check("pipeline.html", page, BAN + "|" + BAN2)
 
 
