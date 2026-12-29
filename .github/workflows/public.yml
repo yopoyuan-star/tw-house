@@ -1,0 +1,34 @@
+name: Update site
+# 每天台北 13:20 檢查一次,Housing- 有更新才會改;也可以手動按 Run workflow
+on:
+  schedule:
+    - cron: "20 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: site
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get source data
+        uses: actions/checkout@v4
+        with:
+          repository: yopoyuan-star/Housing-
+          token: ${{ secrets.HOUSE_TOKEN || github.token }}
+          path: _src
+          persist-credentials: false
+          sparse-checkout: docs
+      - run: python3 public.py _src/docs .
+      - name: Commit
+        run: |
+          rm -rf _src
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -m "update $(date -u +%F)"
+          git push
