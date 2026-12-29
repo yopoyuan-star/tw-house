@@ -80,7 +80,7 @@ def _check(name, page, ban=BAN):
 
 
 def house(src):
-    h = open(src, encoding="utf-8").read(); k = h.rindex("<script"); body, js = h[:k], h[k:]
+    h = re.sub(r"<!--ntc-->.*?<!--/ntc-->", "", open(src, encoding="utf-8").read(), flags=re.S); k = h.rindex("<script"); body, js = h[:k], h[k:]
     body, _ = _lamps(body)
     D, a, b = _json_at(js, "const D="); js = js[:a] + JS(D) + js[b:]
     page = _head(body + SRC + js, "台灣房市儀表板")
@@ -89,7 +89,7 @@ def house(src):
 
 def pipeline(src):
     """財務資料(EPS、本益比、營收、股利、新聞)保留;買賣燈、什麼時候買、回測、便宜/貴的判斷拿掉"""
-    h = open(src, encoding="utf-8").read(); k = h.rindex("<script"); body, js = h[:k], h[k:]
+    h = re.sub(r"<!--ntc-->.*?<!--/ntc-->", "", open(src, encoding="utf-8").read(), flags=re.S); k = h.rindex("<script"); body, js = h[:k], h[k:]
     body, _ = _lamps(body)
     body = _cut(body, body.index("<div class=c id=bw>"))
     body = re.sub(r"<style>\.lsr\{.*?</style>", "", body, flags=re.S)
